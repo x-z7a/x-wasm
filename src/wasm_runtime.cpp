@@ -5,6 +5,7 @@
 #include <XPLMUtilities.h>
 #include <wasmtime.h>
 
+#include <cstring>
 #include <fstream>
 #include <vector>
 
@@ -113,6 +114,37 @@ bool WasmRuntime::call_export0(const char* export_name) {
 
   wasm_trap_t* trap = nullptr;
   wasmtime_error_t* err = wasmtime_func_call(p_->ctx, &ext.of.func, nullptr, 0, nullptr, 0, &trap);
+  if (trap) {
+    wasm_byte_vec_t msg;
+    wasm_trap_message(trap, &msg);
+    std::string s(msg.data, msg.size);
+    wasm_byte_vec_delete(&msg);
+    wasm_trap_delete(trap);
+    std::string line = "[x-wasm] " + std::string(export_name) + " trap: " + s + "\n";
+    XPLMDebugString(line.c_str());
+    return false;
+  }
+  if (err) {
+    log_wasmtime_error((std::string("[x-wasm] ") + export_name + " error: ").c_str(), err);
+    return false;
+  }
+  return true;
+}
+
+bool WasmRuntime::call_export1_i32(const char* export_name, int value) {
+  if (!p_->instantiated || !export_name) return false;
+
+  wasmtime_extern_t ext;
+  const size_t n = std::strlen(export_name);
+  if (!wasmtime_instance_export_get(p_->ctx, &p_->instance, export_name, n, &ext)) return false;
+  if (ext.kind != WASMTIME_EXTERN_FUNC) return false;
+
+  wasmtime_val_t arg{};
+  arg.kind = WASMTIME_I32;
+  arg.of.i32 = value;
+
+  wasm_trap_t* trap = nullptr;
+  wasmtime_error_t* err = wasmtime_func_call(p_->ctx, &ext.of.func, &arg, 1, nullptr, 0, &trap);
   if (trap) {
     wasm_byte_vec_t msg;
     wasm_trap_message(trap, &msg);

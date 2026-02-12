@@ -15,6 +15,7 @@ public:
 
   bool call_tick();
   bool call_export0(const char* export_name);
+  bool call_export1_i32(const char* export_name, int value);
 
 private:
   struct Impl;
