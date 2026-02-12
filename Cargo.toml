@@ -1,0 +1,17 @@
+[package]
+name = "x-wasm"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wasmtime = "31"
+once_cell = "1"
+anyhow = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
