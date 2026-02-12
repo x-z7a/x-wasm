@@ -25,3 +25,21 @@ On each `tick`, your guest can call `xplm.debug_string`.
 - **Python:** currently **experimental** for production X-Plane wasm guest workflows
 
 Python support in wasm is fragmented. We include an experimental route and recommendations.
+
+---
+
+## Build all available examples
+
+From repo root:
+
+```bash
+./scripts/build_examples.sh
+```
+
+The script auto-detects installed toolchains and builds what it can.
+Outputs are copied into:
+
+- `examples/dist/javascript-guest.wasm`
+- `examples/dist/golang-guest.wasm`
+- `examples/dist/java-guest.wasm`
+- `examples/dist/python-fallback-guest.wasm`
