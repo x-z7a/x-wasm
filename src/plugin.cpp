@@ -6,6 +6,7 @@
 #include <XPLMUtilities.h>
 
 #include <cstring>
+#include <string>
 
 namespace {
 
@@ -14,17 +15,28 @@ constexpr const char* kSig = "com.yourname.x-wasm";
 constexpr const char* kDesc = "X-Plane plugin embedding Wasmtime (C++)";
 
 float flight_loop_cb(float, float, int, void*) {
-  // Main-thread pump for queued SDK work from wasm/background contexts.
   xwasm::dispatch().drain();
-  return -1.0f; // next frame
+  return -1.0f;
+}
+
+std::string plugin_wasm_path() {
+  char sys_path[1024] = {0};
+  XPLMGetSystemPath(sys_path);
+  std::string p = sys_path;
+  if (!p.empty() && p.back() != '/') p.push_back('/');
+  p += "Resources/plugins/x-wasm/wasm/guest.wasm";
+  return p;
 }
 
 } // namespace
 
 PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
   std::strncpy(outName, kName, 255);
+  outName[255] = '\0';
   std::strncpy(outSig, kSig, 255);
+  outSig[255] = '\0';
   std::strncpy(outDesc, kDesc, 255);
+  outDesc[255] = '\0';
 
   xwasm::dispatch().set_main_thread();
 
@@ -34,11 +46,19 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
     return 0;
   }
 
-  // You can load a module from plugin folder later via XPLMGetSystemPath + relative path.
-  // xwasm::runtime().load_module_from_file("Resources/plugins/x-wasm/wasm/module.wasm");
-  // xwasm::runtime().instantiate();
+  const auto wasm_path = plugin_wasm_path();
+  if (!xwasm::runtime().load_module_from_file(wasm_path)) {
+    std::string line = "[x-wasm] failed to load wasm: " + wasm_path + "\n";
+    XPLMDebugString(line.c_str());
+    return 0;
+  }
+  if (!xwasm::runtime().instantiate()) {
+    XPLMDebugString("[x-wasm] wasm instantiate failed\n");
+    return 0;
+  }
 
   XPLMRegisterFlightLoopCallback(flight_loop_cb, -1.0f, nullptr);
+  XPLMDebugString("[x-wasm] plugin started OK\n");
   return 1;
 }
 
@@ -49,6 +69,7 @@ PLUGIN_API void XPluginStop(void) {
 
 PLUGIN_API int XPluginEnable(void) {
   XPLMDebugString("[x-wasm] XPluginEnable\n");
+  xwasm::runtime().call_tick();
   return 1;
 }
 
@@ -57,6 +78,5 @@ PLUGIN_API void XPluginDisable(void) {
 }
 
 PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int, void*) {
-  // Optional smoke test hook.
-  // xwasm::runtime().call_tick();
+  xwasm::runtime().call_tick();
 }

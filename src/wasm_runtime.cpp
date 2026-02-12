@@ -15,7 +15,7 @@ struct WasmRuntime::Impl {
   wasmtime_store_t* store = nullptr;
   wasmtime_context_t* ctx = nullptr;
   wasmtime_linker_t* linker = nullptr;
-  wasm_module_t* module = nullptr;
+  wasmtime_module_t* module = nullptr;
   wasmtime_instance_t instance{};
   bool instantiated = false;
 };
@@ -24,31 +24,40 @@ WasmRuntime::WasmRuntime() : p_(new Impl{}) {}
 
 WasmRuntime::~WasmRuntime() {
   if (!p_) return;
-  if (p_->module) wasm_module_delete(p_->module);
+  if (p_->module) wasmtime_module_delete(p_->module);
   if (p_->linker) wasmtime_linker_delete(p_->linker);
   if (p_->store) wasmtime_store_delete(p_->store);
   if (p_->engine) wasm_engine_delete(p_->engine);
+  delete p_;
+}
+
+static void log_wasmtime_error(const char* prefix, wasmtime_error_t* err) {
+  if (!err) return;
+  wasm_byte_vec_t msg;
+  wasmtime_error_message(err, &msg);
+  std::string s(msg.data, msg.size);
+  wasm_byte_vec_delete(&msg);
+  wasmtime_error_delete(err);
+  std::string line = std::string(prefix) + s + "\n";
+  XPLMDebugString(line.c_str());
 }
 
 bool WasmRuntime::init() {
   wasm_config_t* cfg = wasm_config_new();
-  wasmtime_config_wasm_threads_set(cfg, true);
-
   p_->engine = wasm_engine_new_with_config(cfg);
   if (!p_->engine) return false;
 
   p_->store = wasmtime_store_new(p_->engine, nullptr, nullptr);
   if (!p_->store) return false;
-
   p_->ctx = wasmtime_store_context(p_->store);
+
   p_->linker = wasmtime_linker_new(p_->engine);
   if (!p_->linker) return false;
 
   if (!register_xplm_host_bindings(p_->linker)) {
-    XPLMDebugString("[x-wasm] failed to register xplm host bindings\n");
+    XPLMDebugString("[x-wasm] failed to register host bindings\n");
     return false;
   }
-
   return true;
 }
 
@@ -59,16 +68,16 @@ bool WasmRuntime::load_module_from_file(const std::string& path) {
   std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
   if (bytes.empty()) return false;
 
-  wasm_byte_vec_t vec;
-  vec.size = bytes.size();
-  vec.data = reinterpret_cast<wasm_byte_t*>(bytes.data());
-
   if (p_->module) {
-    wasm_module_delete(p_->module);
+    wasmtime_module_delete(p_->module);
     p_->module = nullptr;
   }
 
-  p_->module = wasmtime_module_new(p_->engine, vec.data, vec.size);
+  wasmtime_error_t* err = wasmtime_module_new(p_->engine, bytes.data(), bytes.size(), &p_->module);
+  if (err) {
+    log_wasmtime_error("[x-wasm] module compile error: ", err);
+    return false;
+  }
   return p_->module != nullptr;
 }
 
@@ -77,11 +86,17 @@ bool WasmRuntime::instantiate() {
   wasm_trap_t* trap = nullptr;
   wasmtime_error_t* err = wasmtime_linker_instantiate(p_->linker, p_->ctx, p_->module, &p_->instance, &trap);
   if (trap) {
+    wasm_byte_vec_t msg;
+    wasm_trap_message(trap, &msg);
+    std::string s(msg.data, msg.size);
+    wasm_byte_vec_delete(&msg);
     wasm_trap_delete(trap);
+    std::string line = "[x-wasm] instantiate trap: " + s + "\n";
+    XPLMDebugString(line.c_str());
     return false;
   }
   if (err) {
-    wasmtime_error_delete(err);
+    log_wasmtime_error("[x-wasm] instantiate error: ", err);
     return false;
   }
   p_->instantiated = true;
@@ -92,21 +107,25 @@ bool WasmRuntime::call_tick() {
   if (!p_->instantiated) return false;
 
   wasmtime_extern_t ext;
-  bool ok = wasmtime_instance_export_get(p_->ctx, &p_->instance, "tick", 4, &ext);
-  if (!ok || ext.kind != WASMTIME_EXTERN_FUNC) return false;
+  if (!wasmtime_instance_export_get(p_->ctx, &p_->instance, "tick", 4, &ext)) return false;
+  if (ext.kind != WASMTIME_EXTERN_FUNC) return false;
 
-  wasmtime_val_t results[1];
   wasm_trap_t* trap = nullptr;
-  wasmtime_error_t* err = wasmtime_func_call(p_->ctx, &ext.of.func, nullptr, 0, results, 0, &trap);
+  wasmtime_error_t* err = wasmtime_func_call(p_->ctx, &ext.of.func, nullptr, 0, nullptr, 0, &trap);
   if (trap) {
+    wasm_byte_vec_t msg;
+    wasm_trap_message(trap, &msg);
+    std::string s(msg.data, msg.size);
+    wasm_byte_vec_delete(&msg);
     wasm_trap_delete(trap);
+    std::string line = "[x-wasm] tick trap: " + s + "\n";
+    XPLMDebugString(line.c_str());
     return false;
   }
   if (err) {
-    wasmtime_error_delete(err);
+    log_wasmtime_error("[x-wasm] tick error: ", err);
     return false;
   }
-
   return true;
 }
 

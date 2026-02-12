@@ -1,13 +1,6 @@
 #pragma once
 
-#include <memory>
 #include <string>
-
-struct wasm_engine_t;
-struct wasm_store_t;
-struct wasm_module_t;
-struct wasm_instance_t;
-struct wasm_extern_t;
 
 namespace xwasm {
 
@@ -23,7 +16,7 @@ public:
 
 private:
   struct Impl;
-  std::unique_ptr<Impl> p_;
+  Impl* p_;
 };
 
 WasmRuntime& runtime();
