@@ -103,11 +103,12 @@ bool WasmRuntime::instantiate() {
   return true;
 }
 
-bool WasmRuntime::call_tick() {
-  if (!p_->instantiated) return false;
+bool WasmRuntime::call_export0(const char* export_name) {
+  if (!p_->instantiated || !export_name) return false;
 
   wasmtime_extern_t ext;
-  if (!wasmtime_instance_export_get(p_->ctx, &p_->instance, "tick", 4, &ext)) return false;
+  const size_t n = std::strlen(export_name);
+  if (!wasmtime_instance_export_get(p_->ctx, &p_->instance, export_name, n, &ext)) return false;
   if (ext.kind != WASMTIME_EXTERN_FUNC) return false;
 
   wasm_trap_t* trap = nullptr;
@@ -118,16 +119,18 @@ bool WasmRuntime::call_tick() {
     std::string s(msg.data, msg.size);
     wasm_byte_vec_delete(&msg);
     wasm_trap_delete(trap);
-    std::string line = "[x-wasm] tick trap: " + s + "\n";
+    std::string line = "[x-wasm] " + std::string(export_name) + " trap: " + s + "\n";
     XPLMDebugString(line.c_str());
     return false;
   }
   if (err) {
-    log_wasmtime_error("[x-wasm] tick error: ", err);
+    log_wasmtime_error((std::string("[x-wasm] ") + export_name + " error: ").c_str(), err);
     return false;
   }
   return true;
 }
+
+bool WasmRuntime::call_tick() { return call_export0("tick"); }
 
 WasmRuntime& runtime() {
   static WasmRuntime g;
