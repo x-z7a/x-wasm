@@ -48,3 +48,12 @@ On macOS output is `build/mac.xpl`.
 - add a `tools/gen_xplm_bindings.py` generator (libclang)
 - produce first batch: `XPLMDebugString`, datarefs, commands, menus
 - add wasm memory helpers (`read_utf8`, `write_utf8`, arrays/struct marshaling)
+
+## Examples
+
+See `examples/` for guest modules in multiple languages:
+
+- `examples/javascript` (AssemblyScript)
+- `examples/golang` (TinyGo)
+- `examples/java` (TeaVM)
+- `examples/python` (experimental + fallback WAT)

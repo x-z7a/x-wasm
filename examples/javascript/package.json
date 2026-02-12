@@ -1,0 +1,11 @@
+{
+  "name": "x-wasm-js-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "asc assembly/index.ts -O3 --noAssert --exportRuntime --outFile build/guest.wasm"
+  },
+  "devDependencies": {
+    "assemblyscript": "^0.27.31"
+  }
+}
